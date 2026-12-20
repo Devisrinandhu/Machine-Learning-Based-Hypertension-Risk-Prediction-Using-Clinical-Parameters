@@ -47,13 +47,14 @@ h1, h2, h3 {
 </style>
 """, unsafe_allow_html=True)
 
-
 st.title("⚡ STARK SOLUTIONS")
 st.subheader("ML-Based Hypertension Risk Prediction")
 st.caption("Educational tool, not a medical diagnosis.")
 
-DATA_PATH = "backend/data"
-MODEL_PATH = "backend/models"
+# PROJECT PATHS
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_PATH = os.path.join(BASE_DIR, "backend", "data")
+MODEL_PATH = os.path.join(BASE_DIR, "backend", "models")
 
 os.makedirs(MODEL_PATH, exist_ok=True)
 
@@ -62,11 +63,17 @@ os.makedirs(MODEL_PATH, exist_ok=True)
 @st.cache_data
 def load_dataset():
 
+    if not os.path.exists(DATA_PATH):
+        raise FileNotFoundError(
+            "backend/data folder not found. "
+            "Please upload your CSV dataset."
+        )
+
     files = [
         os.path.join(DATA_PATH, file)
         for file in os.listdir(DATA_PATH)
         if file.endswith(".csv")
-    ] if os.path.exists(DATA_PATH) else []
+    ]
 
     if not files:
         raise FileNotFoundError(
@@ -115,6 +122,9 @@ def preprocess_data(df):
         col for col in column_mapping
         if col != "target" and col in cleaned.columns
     ]
+
+    if not features:
+        raise ValueError("No valid input features found.")
 
     cleaned = cleaned.dropna(subset=["target"])
     cleaned["target"] = (cleaned["target"] > 0).astype(int)
@@ -196,17 +206,13 @@ def train_model(df, features):
         search.fit(X_train, y_train)
 
         score = search.best_score_
-
         results[name] = score
-
-        print(f"{name} CV ROC-AUC: {score:.4f}")
 
         if score > best_score:
             best_score = score
             best_model = search.best_estimator_
 
     predictions = best_model.predict(X_test)
-
     probabilities = best_model.predict_proba(X_test)[:, 1]
 
     metrics = {
@@ -240,7 +246,6 @@ def train_model(df, features):
 try:
 
     dataset = load_dataset()
-
     dataset, features = preprocess_data(dataset)
 
     st.success(
@@ -249,7 +254,7 @@ try:
 
 except Exception as error:
 
-    st.error(str(error))
+    st.error(f"Dataset Error: {error}")
     st.stop()
 
 
@@ -287,8 +292,11 @@ if "metrics" in st.session_state:
     cols = st.columns(5)
 
     for col, (name, value) in zip(cols, metrics.items()):
-
         col.metric(name, f"{value * 100:.2f}%")
+
+    st.subheader("Model Comparison")
+
+    st.bar_chart(st.session_state["results"])
 
     st.subheader("Confusion Matrix")
 
@@ -332,17 +340,11 @@ else:
 
     with st.form("patient_details"):
 
-        age = st.number_input(
-            "Age", 18, 100, 35
-        )
+        age = st.number_input("Age", 18, 100, 35)
 
-        gender = st.selectbox(
-            "Gender", [0, 1]
-        )
+        gender = st.selectbox("Gender", [0, 1])
 
-        bmi = st.number_input(
-            "BMI", 12.0, 60.0, 22.0
-        )
+        bmi = st.number_input("BMI", 12.0, 60.0, 22.0)
 
         heart_rate = st.number_input(
             "Heart Rate", 40, 180, 72
@@ -356,13 +358,9 @@ else:
             "Glucose", 50, 400, 90
         )
 
-        smoking = st.selectbox(
-            "Smoking", [0, 1]
-        )
+        smoking = st.selectbox("Smoking", [0, 1])
 
-        submit = st.form_submit_button(
-            "Predict Risk"
-        )
+        submit = st.form_submit_button("Predict Risk")
 
     if submit:
 
@@ -390,10 +388,8 @@ else:
 
         if probability < 30:
             risk = "Low"
-
         elif probability <= 60:
             risk = "Medium"
-
         else:
             risk = "High"
 
@@ -405,5 +401,6 @@ else:
         st.subheader(f"Risk Category: {risk}")
 
         st.info(
-            "Educational tool, not a medical diagnosis."
+            "Educational tool, not a medical diagnosis. "
+            "This prediction is not a clinically validated risk assessment."
         )
